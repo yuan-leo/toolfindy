@@ -81,14 +81,16 @@ function filterAndRankLocationOptions(options: LocationOption[], query: string) 
   }).map(({ option }) => option);
 }
 
-function LocationCombobox({ value, onChange, options, emptyLabel, ariaLabel, disabled = false }: {
+function LocationCombobox({ value, onChange, options, emptyLabel, ariaLabel, label, disabled = false }: {
   value: string;
   onChange: (locationId: string) => void;
   options: LocationOption[];
   emptyLabel: string;
   ariaLabel: string;
+  label?: string;
   disabled?: boolean;
 }) {
+  const inputId = useId();
   const listboxId = useId();
   const inputRef = useRef<HTMLInputElement>(null);
   const [open, setOpen] = useState(false);
@@ -98,6 +100,18 @@ function LocationCombobox({ value, onChange, options, emptyLabel, ariaLabel, dis
   const filteredOptions = useMemo(() => filterAndRankLocationOptions(options, query), [options, query]);
   const includeEmptyOption = !query.trim();
   const selectableCount = filteredOptions.length + (includeEmptyOption ? 1 : 0);
+
+  // Focus stays on the input. Browsers do not scroll aria-activedescendant into view.
+  useEffect(() => {
+    if (!open || !selectableCount) return;
+    const option = document.getElementById(`${listboxId}-option-${activeIndex}`);
+    const list = option?.parentElement;
+    if (!option || !list) return;
+    const top = option.offsetTop;
+    const bottom = top + option.offsetHeight;
+    if (top < list.scrollTop) list.scrollTop = top;
+    else if (bottom > list.scrollTop + list.clientHeight) list.scrollTop = bottom - list.clientHeight;
+  }, [open, activeIndex, listboxId, selectableCount, query]);
 
   function openList() {
     if (disabled) return;
@@ -119,9 +133,11 @@ function LocationCombobox({ value, onChange, options, emptyLabel, ariaLabel, dis
   }
 
   return <div className={`location-combobox${open ? " open" : ""}`}>
+    {label && <label htmlFor={inputId}>{label}</label>}
     <div className="location-combobox-control">
       <input
         ref={inputRef}
+        id={inputId}
         type="text"
         role="combobox"
         aria-label={ariaLabel}
@@ -151,17 +167,17 @@ function LocationCombobox({ value, onChange, options, emptyLabel, ariaLabel, dis
         else { openList(); inputRef.current?.focus(); }
       }}>⌄</button>
     </div>
-    {open && <ul id={listboxId} className="location-combobox-list" role="listbox" aria-label={`${ariaLabel} options`}>
-      {includeEmptyOption && <li id={`${listboxId}-option-0`} role="option" aria-selected={!value} className={`location-combobox-option empty-option${activeIndex === 0 ? " active" : ""}`} onMouseDown={(event) => event.preventDefault()} onMouseEnter={() => setActiveIndex(0)} onClick={() => choose("")}>{emptyLabel}</li>}
+    {open && <div id={listboxId} className="location-combobox-list" role="listbox" aria-label={`${ariaLabel} options`}>
+      {includeEmptyOption && <button type="button" tabIndex={-1} id={`${listboxId}-option-0`} role="option" aria-selected={!value} className={`location-combobox-option empty-option${activeIndex === 0 ? " active" : ""}`} onMouseDown={(event) => event.preventDefault()} onMouseEnter={() => setActiveIndex(0)} onClick={() => choose("")}>{emptyLabel}</button>}
       {filteredOptions.map((option, index) => {
         const optionIndex = index + (includeEmptyOption ? 1 : 0);
-        return <li id={`${listboxId}-option-${optionIndex}`} key={option.location.id} role="option" aria-selected={option.location.id === value} className={`location-combobox-option${activeIndex === optionIndex ? " active" : ""}`} style={{ paddingLeft: query.trim() ? undefined : `${12 + option.depth * 16}px` }} onMouseDown={(event) => event.preventDefault()} onMouseEnter={() => setActiveIndex(optionIndex)} onClick={() => choose(option.location.id)}>
+        return <button type="button" tabIndex={-1} id={`${listboxId}-option-${optionIndex}`} key={option.location.id} role="option" aria-selected={option.location.id === value} className={`location-combobox-option${activeIndex === optionIndex ? " active" : ""}`} style={{ paddingLeft: query.trim() ? undefined : `${12 + option.depth * 16}px` }} onMouseDown={(event) => event.preventDefault()} onMouseEnter={() => setActiveIndex(optionIndex)} onClick={() => choose(option.location.id)}>
           <span>{query.trim() ? option.path : option.location.name}</span>
           {!query.trim() && option.depth > 0 && <small>{option.path}</small>}
-        </li>;
+        </button>;
       })}
-      {!filteredOptions.length && !includeEmptyOption && <li className="location-combobox-empty">No locations match “{query.trim()}”</li>}
-    </ul>}
+      {!filteredOptions.length && !includeEmptyOption && <div className="location-combobox-empty">No locations match “{query.trim()}”</div>}
+    </div>}
   </div>;
 }
 
@@ -673,7 +689,7 @@ export default function InventoryApp() {
   const acceptedSortCount = sortDraft?.recommendations.filter((row) => row.reviewStatus === "accepted").length ?? 0;
 
   return (
-    <main className="app-shell">
+    <main className={IS_STANDALONE ? "app-shell standalone-edition" : "app-shell"}>
       <a className="skip-link" href="#main-content">Skip to inventory</a>
       <aside className="sidebar" aria-label="Primary navigation">
         <button className="brand" type="button" onClick={() => setView("inventory")} aria-label="Tool Findy inventory home"><span>T</span><b>Tool Findy</b></button>
@@ -698,7 +714,7 @@ export default function InventoryApp() {
       <section className="workspace" id="main-content" tabIndex={-1}>
         <header className="topbar"><div><p className="eyebrow">{IS_STANDALONE ? "Standalone local edition" : "Your workshop, indexed"}</p><h1>{view === "inventory" ? "Inventory" : view === "sorting" ? "Sorting inbox" : view === "locations" ? "Locations" : "Change history"}</h1></div><div className="top-actions">
           {!IS_STANDALONE && syncEnabled && sheetConfig && <a className="quiet-button link-button" href={sheetConfig.sheetUrl} target="_blank" rel="noreferrer">Open sheet</a>}
-          <button className="quiet-button" type="button" onClick={() => downloadBackup().then(() => setToast("Backup downloaded"))}>Backup</button>
+          <button className="quiet-button backup-button" type="button" onClick={() => downloadBackup().then(() => setToast("Backup downloaded"))}>Backup</button>
           <input ref={restoreInputRef} className="sr-only" type="file" accept=".json,application/json" onChange={selectBackupFile} tabIndex={-1} aria-hidden="true" />
           <button className="quiet-button restore-button" type="button" onClick={() => restoreInputRef.current?.click()}><span aria-hidden="true">↥</span> Restore</button>
           {view === "inventory" && <button className="quiet-button batch-button" type="button" onClick={openBatchItems}><span aria-hidden="true">≡＋</span> Batch add <kbd>B</kbd></button>}
@@ -711,7 +727,7 @@ export default function InventoryApp() {
           <section className="inventory-card"><div className="section-heading"><div><h2>All items</h2><p>{visibleItems.length} matching item{visibleItems.length === 1 ? "" : "s"}</p></div><span className="key-hint"><kbd>↑</kbd><kbd>↓</kbd> move <kbd>Enter</kbd> open</span></div>
             <div className={`bulk-move-bar ${checkedItems.length ? "active" : ""}`} aria-live="polite">
               <strong>{checkedItems.length} selected</strong>
-              <label><span className="sr-only">Move selected items to location</span><LocationCombobox value={bulkLocationId} onChange={setBulkLocationId} options={locationOptions} emptyLabel="Choose destination…" ariaLabel="Move selected items to location" disabled={!checkedItems.length || bulkMovePending} /></label>
+              <LocationCombobox value={bulkLocationId} onChange={setBulkLocationId} options={locationOptions} emptyLabel="Choose destination…" ariaLabel="Move selected items to location" disabled={!checkedItems.length || bulkMovePending} />
               <button className="primary-button" type="button" disabled={!checkedItems.length || !bulkLocationId || bulkMovePending} onClick={() => void moveCheckedItems()}>{bulkMovePending ? "Moving…" : "Move selected"}</button>
               {checkedItems.length > 0 && <button className="quiet-button" type="button" disabled={bulkMovePending} onClick={() => setCheckedItemIds(new Set())}>Clear</button>}
             </div>
@@ -754,7 +770,7 @@ export default function InventoryApp() {
         <div className="dialog-header"><div><p className="eyebrow">{itemDraft.id ? itemDraft.id : "New record"}</p><h2 id="item-dialog-title">{itemDraft.id ? "Edit item" : "Add an item"}</h2></div><button className="icon-button" type="button" onClick={() => setDialog(null)} aria-label="Close dialog">×</button></div>
         <div className="form-grid">
           <label className="wide">Item name<input autoFocus required value={itemDraft.name ?? ""} onChange={(event) => setItemDraft({ ...itemDraft, name: event.target.value })} /></label>
-          <div className="location-picker"><label>Location<LocationCombobox value={itemDraft.locationId ?? ""} onChange={(locationId) => setItemDraft({ ...itemDraft, locationId })} options={locationOptions} emptyLabel="Unassigned" ariaLabel="Item location" /></label><button className="inline-add-button" type="button" onClick={() => openNewLocation("item")}><span aria-hidden="true">＋</span> Add location</button></div>
+          <div className="location-picker"><LocationCombobox label="Location" value={itemDraft.locationId ?? ""} onChange={(locationId) => setItemDraft({ ...itemDraft, locationId })} options={locationOptions} emptyLabel="Unassigned" ariaLabel="Item location" /><button className="inline-add-button" type="button" onClick={() => openNewLocation("item")}><span aria-hidden="true">＋</span> Add location</button></div>
           <label className="wide">Tags <span>comma separated</span><input value={(itemDraft.tags ?? []).join(", ")} onChange={(event) => setItemDraft({ ...itemDraft, tags: event.target.value.split(",").map((tag) => tag.trim()).filter(Boolean) })} /></label>
           <div className="more-fields-row">
             <button className="more-fields-button" type="button" aria-expanded={itemDetailsExpanded} aria-controls="item-extra-fields" onClick={() => setItemDetailsExpanded((expanded) => !expanded)}>{itemDetailsExpanded ? "Hide additional fields" : "More fields"}<span aria-hidden="true">{itemDetailsExpanded ? "−" : "+"}</span></button>
@@ -774,7 +790,7 @@ export default function InventoryApp() {
         <p className="dialog-copy">Add one item name per line. Every item will use the same location and tags; you can edit individual details afterward.</p>
         <div className="form-grid">
           <label className="wide">Item names <span>one per line</span><textarea autoFocus required rows={7} value={batchNames} onChange={(event) => setBatchNames(event.target.value)} placeholder={"Cordless drill\nTape measure\nSafety glasses"} /></label>
-          <div className="location-picker"><label>Location<LocationCombobox value={batchLocationId} onChange={setBatchLocationId} options={locationOptions} emptyLabel="Unassigned" ariaLabel="Batch item location" /></label><button className="inline-add-button" type="button" onClick={() => openNewLocation("batch")}><span aria-hidden="true">＋</span> Add location</button></div>
+          <div className="location-picker"><LocationCombobox label="Location" value={batchLocationId} onChange={setBatchLocationId} options={locationOptions} emptyLabel="Unassigned" ariaLabel="Batch item location" /><button className="inline-add-button" type="button" onClick={() => openNewLocation("batch")}><span aria-hidden="true">＋</span> Add location</button></div>
           <label className="wide">Tags for every item <span>comma separated</span><input value={batchTags} onChange={(event) => setBatchTags(event.target.value)} placeholder="power-tool, workshop" /></label>
           <p className="batch-count" aria-live="polite">{batchItemCount ? `${batchItemCount} item${batchItemCount === 1 ? "" : "s"} ready to add` : "Enter item names to begin"}</p>
         </div>

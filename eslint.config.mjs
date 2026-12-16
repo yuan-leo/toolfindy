@@ -11,6 +11,11 @@ const eslintConfig = defineConfig([
   globalIgnores([
     ".next/**",
     "dist/**",
+    "mobile-dist/**",
+    "standalone-dist/**",
+    ".pnpm-store/**",
+    ".vinext/**",
+    ".wrangler/**",
     "out/**",
     "build/**",
     "next-env.d.ts",
@@ -22,6 +27,13 @@ const eslintConfig = defineConfig([
   reactHooks.configs.flat["recommended-latest"],
   jsxA11y.flatConfigs.recommended,
   next.configs["core-web-vitals"],
+  {
+    // The dependency-free Windows launcher deliberately runs as CommonJS.
+    files: ["portable-windows/server.cjs"],
+    rules: {
+      "@typescript-eslint/no-require-imports": ["error", { allow: ["^node:"] }],
+    },
+  },
   {
     languageOptions: {
       globals: {
